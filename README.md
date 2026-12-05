@@ -34,6 +34,10 @@ seance-01/
   diagnostic.sh            vérification du poste
 seance-02/
   diagnostic.sh            vérification du poste
+seance-03/
+  diagnostic.sh            vérification du poste
+seance-04/
+  diagnostic.sh            vérification du poste
 ```
 
 ## Lancer products en local
