@@ -56,7 +56,7 @@ function createApp() {
 
   app.get('/', (req, res) => {
     res.json({
-      student: "A.Annie",
+      student: "Annie",
       service: config.service,
       version: config.version,
       environment: config.environment,
