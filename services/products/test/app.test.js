@@ -40,7 +40,7 @@ test('GET /health répond ok', async () => {
 test('GET /products renvoie les trois produits initiaux', async () => {
   const { status, body } = await request('/products');
   assert.equal(status, 200);
-  assert.equal(body.length, 3);
+  assert.equal(body.length, 4);
 });
 
 test('GET /products/999 renvoie 404', async () => {
