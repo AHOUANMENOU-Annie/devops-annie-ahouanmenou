@@ -1,0 +1,24 @@
+global:
+  smtp_smarthost: mailpit:1025
+  smtp_from: alertmanager@devops-esgis.local
+  smtp_require_tls: false
+
+route:
+  receiver: ops-mail
+  group_by: [alertname, service]
+  group_wait: 15s
+  group_interval: 1m
+  repeat_interval: 4h
+
+receivers:
+  - name: ops-mail
+    email_configs:
+      - to: ops@devops-esgis.local
+        send_resolved: true
+        headers:
+          Subject: '[{{ .Status | toUpper }}] {{ .CommonLabels.alertname }} {{ if .CommonLabels.service }}({{ .CommonLabels.service }}){{ end }}'
+
+inhibit_rules:
+  - source_matchers: [alertname = MysqlDown]
+    target_matchers: [alertname = ServiceHealthDown]
+    equal: []
