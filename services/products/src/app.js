@@ -4,7 +4,7 @@ const { createMemoryStorage } = require('./storage/memory');
 const { createMysqlStorage } = require('./storage/mysql');
 
 const SERVICE_NAME = 'products';
-const DEFAULT_PORT = 3005;
+const DEFAULT_PORT = 3001;
 const DATABASE_VARIABLES = ['DB_HOST', 'DB_USER', 'DB_PASSWORD', 'DB_NAME'];
 
 function readConfig(env) {
