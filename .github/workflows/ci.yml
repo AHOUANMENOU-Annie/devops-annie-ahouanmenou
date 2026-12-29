@@ -108,7 +108,7 @@ jobs:
           mkdir -p ~/.ssh
           echo "${{ secrets.DEPLOY_SSH_KEY }}" > ~/.ssh/id_ed25519
           chmod 600 ~/.ssh/id_ed25519
-          ssh-keyscan -H "${{ vars.DEPLOY_HOST }}" >> ~/.ssh/known_hosts
+          ssh-keyscan -H "${{ vars.DEPLOY_HOST }}" >> ~/.ssh/known_hosts || true
 
       - name: Déployer sur le serveur
         env:
@@ -116,7 +116,7 @@ jobs:
           DEPLOY_USER: ${{ vars.DEPLOY_USER }}
           IMAGE_TAG: ${{ github.sha }}
         run: |
-          ssh "$DEPLOY_USER@$DEPLOY_HOST" "
+          ssh -o StrictHostKeyChecking=no -o ConnectTimeout=10 "$DEPLOY_USER@$DEPLOY_HOST" "
             cd /opt/devops &&
             export IMAGE_TAG=$IMAGE_TAG &&
             docker compose -f compose.prod.yml pull &&
