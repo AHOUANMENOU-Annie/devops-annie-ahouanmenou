@@ -97,29 +97,19 @@ jobs:
       - build-products
       - build-orders
     if: github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, vm-deploy]
 
     steps:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Configurer SSH
-        run: |
-          mkdir -p ~/.ssh
-          echo "${{ secrets.DEPLOY_SSH_KEY }}" > ~/.ssh/id_ed25519
-          chmod 600 ~/.ssh/id_ed25519
-          ssh-keyscan -H "${{ vars.DEPLOY_HOST }}" >> ~/.ssh/known_hosts || true
+      - name: Login à GHCR
+        run: echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u ${{ github.actor }} --password-stdin
 
-      - name: Déployer sur le serveur
+      - name: Déployer sur la VM
         env:
-          DEPLOY_HOST: ${{ vars.DEPLOY_HOST }}
-          DEPLOY_USER: ${{ vars.DEPLOY_USER }}
           IMAGE_TAG: ${{ github.sha }}
         run: |
-          ssh -o StrictHostKeyChecking=no -o ConnectTimeout=10 "$DEPLOY_USER@$DEPLOY_HOST" "
-            cd /opt/devops &&
-            export IMAGE_TAG=$IMAGE_TAG &&
             docker compose -f compose.prod.yml pull &&
             docker compose -f compose.prod.yml up -d
-          "
 
