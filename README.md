@@ -42,6 +42,12 @@ seance-04/
   diagnostic.sh            vérification du poste
 seance-05/
   diagnostic.sh            vérification du poste
+seance-06/
+  diagnostic.sh            vérification du poste
+  conducteur.md            déroulé de la démonstration, commande par commande
+  monitoring/              stack d'observabilité (Prometheus, Grafana, Loki, Alertmanager...)
+  incident/                post-mortem de l'incident joué en séance et modèle vierge
+  ci/.gitlab-ci.yml        pipeline de référence à quatre stages, avec le scan Trivy
 ```
 
 ## Lancer products en local
@@ -212,6 +218,25 @@ l'appel `GET /products/:id`. Filtrer les journaux des deux services sur une mêm
 reconstitue le traitement complet d'une commande.
 
 `LOG_LEVEL=debug` ajoute les requêtes SQL avec leur durée et les listes renvoyées.
+
+## Stack d'observabilité (séance 6)
+
+La stack de monitoring se lance à côté de la stack de production, qu'elle rejoint par son
+réseau. La stack de production doit tourner avec le nom de projet `demo` :
+
+```
+docker compose -p demo -f compose.prod.yml up -d
+docker compose -p monitoring -f seance-06/monitoring/compose.monitoring.yml up -d
+```
+
+| Interface | Adresse | Rôle |
+| --- | --- | --- |
+| Grafana | http://localhost:3000 (admin / admin) | dashboards métriques et logs |
+| Prometheus | http://localhost:9090 | métriques, cibles, règles d'alerte |
+| Alertmanager | http://localhost:9093 | alertes actives, inhibitions |
+| Mailpit | http://localhost:8025 | mails envoyés par Alertmanager |
+
+Le déroulé complet est dans `seance-06/conducteur.md`.
 
 ## Lancer les tests
 

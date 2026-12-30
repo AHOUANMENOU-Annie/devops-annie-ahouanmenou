@@ -1,0 +1,55 @@
+groups:
+  - name: production
+    rules:
+      - alert: ServiceHealthDown
+        expr: probe_success{job="blackbox-health"} == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "{{ $labels.service }} ne répond plus"
+          description: "La sonde {{ $labels.target }} échoue depuis plus d'une minute."
+
+      - alert: MysqlDown
+        expr: mysql_up == 0
+        for: 30s
+        labels:
+          severity: critical
+        annotations:
+          summary: "MySQL est injoignable"
+          description: "mysqld-exporter ne parvient plus à se connecter à MySQL depuis 30 secondes."
+
+      - alert: SlowHealthCheck
+        expr: probe_duration_seconds{job="blackbox-health"} > 1
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $labels.service }} répond lentement"
+          description: "La sonde {{ $labels.target }} met plus d'une seconde depuis deux minutes."
+
+  - name: host
+    rules:
+      - alert: HostHighCpu
+        expr: 100 - (avg by (instance) (rate(node_cpu_seconds_total{mode="idle"}[2m])) * 100) > 85
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "CPU au-dessus de 85 % depuis 5 minutes"
+
+      - alert: HostLowMemory
+        expr: node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes < 0.10
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Moins de 10 % de mémoire disponible"
+
+      - alert: HostLowDisk
+        expr: node_filesystem_avail_bytes{mountpoint="/", fstype!~"tmpfs|overlay"} / node_filesystem_size_bytes{mountpoint="/", fstype!~"tmpfs|overlay"} < 0.15
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Moins de 15 % d'espace disque sur /"

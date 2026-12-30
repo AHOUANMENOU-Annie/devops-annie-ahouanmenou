@@ -1,0 +1,148 @@
+stages:
+  - test
+  - build
+  - scan
+  - deploy
+
+variables:
+  DOCKER_TLS_CERTDIR: "/certs"
+
+test:products:
+  stage: test
+  image: node:22-alpine
+  cache:
+    key: npm-products
+    paths:
+      - services/products/node_modules
+  before_script:
+    - cd services/products
+    - npm ci
+  script:
+    - node --test --test-reporter=spec --test-reporter-destination=stdout --test-reporter=junit --test-reporter-destination=junit.xml
+  artifacts:
+    when: always
+    reports:
+      junit: services/products/junit.xml
+
+test:orders:
+  stage: test
+  image: node:22-alpine
+  cache:
+    key: npm-orders
+    paths:
+      - services/orders/node_modules
+  before_script:
+    - cd services/orders
+    - npm ci
+  script:
+    - node --test --test-reporter=spec --test-reporter-destination=stdout --test-reporter=junit --test-reporter-destination=junit.xml
+  artifacts:
+    when: always
+    reports:
+      junit: services/orders/junit.xml
+
+build:products:
+  stage: build
+  image: docker:27
+  services:
+    - docker:27-dind
+  before_script:
+    - echo "$CI_REGISTRY_PASSWORD" | docker login -u "$CI_REGISTRY_USER" --password-stdin "$CI_REGISTRY"
+  script:
+    - docker build --build-arg APP_VERSION=$CI_COMMIT_SHORT_SHA -t $CI_REGISTRY_IMAGE/products:$CI_COMMIT_SHORT_SHA -t $CI_REGISTRY_IMAGE/products:latest services/products
+    - docker push $CI_REGISTRY_IMAGE/products:$CI_COMMIT_SHORT_SHA
+    - docker push $CI_REGISTRY_IMAGE/products:latest
+  rules:
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+
+build:orders:
+  stage: build
+  image: docker:27
+  services:
+    - docker:27-dind
+  before_script:
+    - echo "$CI_REGISTRY_PASSWORD" | docker login -u "$CI_REGISTRY_USER" --password-stdin "$CI_REGISTRY"
+  script:
+    - docker build --build-arg APP_VERSION=$CI_COMMIT_SHORT_SHA -t $CI_REGISTRY_IMAGE/orders:$CI_COMMIT_SHORT_SHA -t $CI_REGISTRY_IMAGE/orders:latest services/orders
+    - docker push $CI_REGISTRY_IMAGE/orders:$CI_COMMIT_SHORT_SHA
+    - docker push $CI_REGISTRY_IMAGE/orders:latest
+  rules:
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+
+.scan:
+  stage: scan
+  image:
+    name: aquasec/trivy:0.64.1
+    entrypoint: [""]
+  variables:
+    TRIVY_CACHE_DIR: .trivycache
+    TRIVY_USERNAME: $CI_REGISTRY_USER
+    TRIVY_PASSWORD: $CI_REGISTRY_PASSWORD
+    TRIVY_NO_PROGRESS: "true"
+  cache:
+    key: trivy-db
+    paths:
+      - .trivycache
+  script:
+    - trivy image --severity HIGH,CRITICAL --exit-code 1 --format table --output trivy-$SERVICE.txt $CI_REGISTRY_IMAGE/$SERVICE:$CI_COMMIT_SHORT_SHA
+  after_script:
+    - cat trivy-$SERVICE.txt
+  artifacts:
+    when: always
+    paths:
+      - trivy-$SERVICE.txt
+    expire_in: 1 week
+  allow_failure: true
+  rules:
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+
+scan:products:
+  extends: .scan
+  variables:
+    SERVICE: products
+
+scan:orders:
+  extends: .scan
+  variables:
+    SERVICE: orders
+
+deploy:
+  stage: deploy
+  tags:
+    - vm-deploy
+  environment:
+    name: production
+    url: http://$DEPLOY_HOST:$NGINX_PORT
+  variables:
+    COMPOSE: docker compose -p demo -f compose.prod.yml
+  before_script:
+    - |
+      cat > .env <<EOF
+      REGISTRY_IMAGE=$CI_REGISTRY_IMAGE
+      IMAGE_TAG=${IMAGE_TAG:-$CI_COMMIT_SHORT_SHA}
+      APP_ENV=$APP_ENV
+      LOG_LEVEL=info
+      NGINX_PORT=$NGINX_PORT
+      MYSQL_ROOT_PASSWORD=$MYSQL_ROOT_PASSWORD
+      PRODUCTS_DB_PASSWORD=$PRODUCTS_DB_PASSWORD
+      ORDERS_DB_PASSWORD=$ORDERS_DB_PASSWORD
+      EOF
+    - echo "deploying tag ${IMAGE_TAG:-$CI_COMMIT_SHORT_SHA} on port $NGINX_PORT"
+  script:
+    - $COMPOSE pull --quiet
+    - $COMPOSE up -d --remove-orphans
+    - |
+      for attempt in $(seq 1 30); do
+        if curl -fsS "http://localhost:$NGINX_PORT/health/products" && curl -fsS "http://localhost:$NGINX_PORT/health/orders"; then
+          echo "deployment healthy after $attempt attempt(s)"
+          $COMPOSE ps
+          exit 0
+        fi
+        sleep 3
+      done
+      echo "deployment unhealthy, dumping state"
+      $COMPOSE ps
+      $COMPOSE logs --tail 30 products orders
+      exit 1
+  rules:
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH && $DEPLOY_ENABLED == "true"
